@@ -1,7 +1,4 @@
-import { BasicMIDI } from "spessasynth_core";
-import { WorkletSynthesizer } from "spessasynth_lib";
 import {
-  AudioBufferSource,
   BufferTarget,
   CanvasSource,
   Mp4OutputFormat,
@@ -262,74 +259,6 @@ function drawFrame(ctx, state, frame, time) {
   drawTitle(ctx, settings, time, width, height, scale);
 }
 
-async function findAudioCodec(supportedCodecs, sampleRate) {
-  const candidates = [
-    {
-      codec: "opus",
-      config: { codec: "opus", sampleRate: 48_000, numberOfChannels: 2, bitrate: 192_000 },
-    },
-    {
-      codec: "aac",
-      config: { codec: "mp4a.40.2", sampleRate, numberOfChannels: 2, bitrate: 192_000 },
-    },
-  ];
-
-  for (const candidate of candidates) {
-    if (!supportedCodecs.includes(candidate.codec)) continue;
-    try {
-      const result = await AudioEncoder.isConfigSupported(candidate.config);
-      if (!result.supported) continue;
-      let encodeError = null;
-      const encoder = new AudioEncoder({
-        output: () => {},
-        error: (error) => { encodeError = error; },
-      });
-      encoder.configure(result.config);
-      const frames = candidate.codec === "opus" ? 192 : 441;
-      const data = new Float32Array(frames * 2);
-      const audioData = new AudioData({
-        format: "f32",
-        sampleRate: result.config.sampleRate,
-        numberOfFrames: frames,
-        numberOfChannels: 2,
-        timestamp: 0,
-        data,
-      });
-      encoder.encode(audioData);
-      await encoder.flush();
-      audioData.close();
-      encoder.close();
-      if (encodeError) continue;
-      return candidate.codec;
-    } catch {
-      continue;
-    }
-  }
-  return null;
-}
-
-async function synthesize(midi, file, soundfontBuffer, sampleRate, duration) {
-  const midiBytes = midi.toArray();
-  const midiBuffer = midiBytes.buffer.slice(midiBytes.byteOffset, midiBytes.byteOffset + midiBytes.byteLength);
-  const basicMidi = BasicMIDI.fromArrayBuffer(midiBuffer, file.name);
-  const context = new OfflineAudioContext(2, Math.ceil(sampleRate * duration), sampleRate);
-  const workletUrl = new URL(`${import.meta.env.BASE_URL}spessasynth_processor.min.js`, window.location.href);
-  await context.audioWorklet.addModule(workletUrl);
-  const synth = new WorkletSynthesizer(context, { eventsEnabled: false });
-  try {
-    synth.connect(context.destination);
-    await synth.startOfflineRender({
-      soundBankList: [{ bankOffset: 0, soundBankBuffer: soundfontBuffer.slice(0) }],
-      midiSequence: basicMidi,
-      loopCount: 0,
-    });
-    await synth.isReady;
-    return await context.startRendering();
-  } finally {
-    synth.destroy();
-  }
-}
-
 export async function renderMidiVideo({ file, midi, soundfontBuffer, settings, backgroundBitmap, onProgress }) {
   transposeMidi(midi, Number(settings.transpose));
   const notes = getNotes(midi);
@@ -342,16 +271,12 @@ export async function renderMidiVideo({ file, midi, soundfontBuffer, settings, b
   const frameCount = Math.ceil(duration * fps);
   const sampleRate = 44100;
 
-  onProgress({ stage: "SoundFontで音声を合成しています…", progress: 0.02 });
-  const audioBuffer = await synthesize(midi, file, soundfontBuffer, sampleRate, duration);
+  onProgress({ stage: "映像を準備しています…", progress: 0.02 });
   const outputFormat = new Mp4OutputFormat();
   const videoCodec = await getFirstEncodableVideoCodec(outputFormat.getSupportedVideoCodecs(), { width, height });
-  let audioCodec = null;
-  try {
-    audioCodec = await findAudioCodec(outputFormat.getSupportedAudioCodecs(), sampleRate);
-  } catch {
-    audioCodec = null;
-  }
+  // WebCodecs audio encoding is disabled by product policy in some browsers.
+  // Skip the audio track there instead of failing the whole MP4 export.
+  const audioCodec = null;
   if (!videoCodec) {
     throw new Error("このブラウザーはMP4動画エンコードに対応していません。ChromeまたはEdgeをお試しください。");
   }
@@ -365,20 +290,9 @@ export async function renderMidiVideo({ file, midi, soundfontBuffer, settings, b
   const quality = new Quality(settings.quality);
   const videoSource = new CanvasSource(canvas, { codec: videoCodec, quality });
   output.addVideoTrack(videoSource, { frameRate: fps });
-  let audioSource = null;
-  if (audioCodec) {
-    audioSource = new AudioBufferSource({ codec: audioCodec, quality });
-    output.addAudioTrack(audioSource);
-  }
+  const audioSource = null;
   output.setMetadataTags({ title: settings.title.trim() || file.name.replace(/\.midi?$/i, ""), artist: settings.credit.trim() });
   await output.start();
-  if (audioSource) {
-    try {
-      await audioSource.add(audioBuffer);
-    } catch {
-      audioCodec = null;
-    }
-  }
 
   const scale = height / 540;
   const keyboardHeight = Math.round(85 * scale);
