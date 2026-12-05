@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101513">
+  <title>MIDI to MP4 Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./static/style.css">
+  <script type="module" src="./static/client.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="MIDI to MP4 Studio ホーム">
+      <span class="brand-mark"><span></span><span></span><span></span><span></span><span></span></span>
+      <span>MIDI <i>to</i> MP4</span>
+    </a>
+    <div class="top-meta"><span class="local-dot"></span><span id="render-mode">DEVICE RENDER</span><span class="version">STUDIO 01</span></div>
+  </header>
+
+  <main class="workspace">
+    <section class="intro">
+      <div class="intro-copy">
+        <p class="eyebrow"><span>01</span> VIDEO WORKFLOW</p>
+        <h1>MIDIを、<em>映像</em>に。</h1>
+        <p class="lede">MIDI・SoundFont・背景画像をこのブラウザー内で映像にします。ファイルはアップロードされません。</p>
+      </div>
+      <div class="status-panel" id="system-status" aria-live="polite">
+        <span class="status-icon">···</span><span>ブラウザー機能を確認しています</span>
+      </div>
+    </section>
+
+    <form id="convert-form">
+      <section class="source-section">
+        <div class="section-heading"><span class="step">A</span><div><h2>素材</h2><p>変換する曲と背景を選択</p></div></div>
+        <div class="source-grid">
+          <div class="drop-zone" id="midi-drop">
+            <input id="midi-files" type="file" accept=".mid,.midi,audio/midi,audio/x-midi" multiple hidden>
+            <div class="drop-symbol">♪</div>
+            <div class="drop-copy"><strong>MIDIファイルを追加</strong><span>ここにドロップ、またはクリックして選択</span></div>
+            <button type="button" class="button button-dark" id="choose-midi">ファイルを選ぶ <span>↗</span></button>
+            <div class="file-note">MID / MIDI · 最大5曲</div>
+          </div>
+          <div class="queue-panel">
+            <div class="panel-title"><span>変換キュー</span><span class="count" id="queue-count">0</span></div>
+            <ol id="queue-list" class="queue-list"><li class="queue-empty">MIDIファイルはまだありません</li></ol>
+            <div class="queue-footer"><span>上下ボタンで曲順を変更</span><button type="button" class="text-button" id="clear-queue">すべて削除</button></div>
+          </div>
+        </div>
+
+        <div class="asset-row">
+          <label class="asset-control" for="background-file"><span class="asset-icon">▧</span><span class="asset-text"><strong>背景画像</strong><small id="background-name">任意 · PNG / JPG / WEBP</small></span><span class="asset-action">選択 +</span><input id="background-file" type="file" name="background" accept=".png,.jpg,.jpeg,.bmp,.webp" hidden></label>
+          <label class="asset-control" for="soundfont-file"><span class="asset-icon sound">♫</span><span class="asset-text"><strong>SoundFont</strong><small id="soundfont-name">必須 · SF2 / SF3</small></span><span class="asset-action">ファイル選択 +</span><input id="soundfont-file" type="file" name="soundfont" accept=".sf2,.sf3,.sfogg,.dls" hidden></label>
+        </div>
+      </section>
+
+      <section class="settings-section">
+        <div class="section-heading"><span class="step">B</span><div><h2>映像設定</h2><p>書き出しとノーツの表示</p></div></div>
+        <div class="settings-grid">
+          <label class="field"><span>出力ファイル名</span><div class="input-wrap"><input type="text" name="output_name" value="midi-video" maxlength="80"><span class="suffix">.mp4</span></div></label>
+          <label class="field"><span>解像度</span><select name="resolution"><option value="960x540" selected>960 × 540 · 軽量</option><option value="1280x720">1280 × 720 · HD</option><option value="1920x1080">1920 × 1080 · Full HD</option></select></label>
+          <label class="field"><span>フレームレート</span><select name="fps"><option value="30" selected>30 FPS</option><option value="60">60 FPS</option></select></label>
+          <label class="field"><span>MP4品質</span><select name="quality"><option value="medium" selected>標準</option><option value="high">高品質</option></select></label>
+          <label class="field"><span>鍵盤の範囲</span><select name="note_range"><option>標準 88鍵 (A0-C8)</option><option>フル 128鍵 (0-127)</option><option>自動フィット (使用音域)</option></select></label>
+        </div>
+
+        <div class="range-grid">
+          <label class="range-field"><span>落下速度 <b id="speed-value">1.0×</b></span><input type="range" name="speed" min="0.5" max="3" step="0.1" value="1"></label>
+          <label class="range-field"><span>背景の明るさ <b id="brightness-value">45%</b></span><input type="range" name="brightness" min="0.1" max="1" step="0.05" value="0.45"></label>
+          <label class="range-field transpose"><span>移調 <b id="transpose-value">原曲キー</b></span><input type="range" name="transpose" min="-12" max="12" step="1" value="0"></label>
+        </div>
+
+        <div class="title-options">
+          <label class="toggle-line"><input type="checkbox" name="use_title"><span class="switch"></span><span>タイトル・クレジットを表示</span></label>
+          <div class="title-fields"><label class="field"><span>曲名</span><input type="text" name="title" placeholder="曲名を入力"></label><label class="field"><span>作者</span><input type="text" name="credit" placeholder="クレジットを入力"></label></div>
+        </div>
+      </section>
+
+      <section class="effects-section">
+        <div class="section-heading"><span class="step">C</span><div><h2>エフェクト & OSD</h2><p>動画に重ねる表示を選択</p></div></div>
+        <div class="effect-list">
+          <label class="check-item"><input type="checkbox" name="aura" checked><span class="checkmark"></span>光の柱オーラ</label>
+          <label class="check-item"><input type="checkbox" name="seekbar" checked><span class="checkmark"></span>進行度シークバー</label>
+          <label class="check-item"><input type="checkbox" name="spectrum" checked><span class="checkmark"></span>音量ウェーブフォーム</label>
+          <label class="check-item"><input type="checkbox" name="osd_time" checked><span class="checkmark"></span>経過時間</label>
+          <label class="check-item"><input type="checkbox" name="osd_notes" checked><span class="checkmark"></span>ノーツ数</label>
+          <label class="check-item"><input type="checkbox" name="osd_nps" checked><span class="checkmark"></span>NPS</label>
+          <label class="check-item"><input type="checkbox" name="osd_poly" checked><span class="checkmark"></span>同時発音数</label>
+          <label class="check-item"><input type="checkbox" name="osd_bpm" checked><span class="checkmark"></span>BPM</label>
+        </div>
+        <label class="field osd-field"><span>OSDの配置</span><select name="osd_position"><option>左上</option><option>右上</option><option>左下 (鍵盤上)</option><option>右下 (鍵盤上)</option></select></label>
+      </section>
+
+      <section class="render-section">
+        <div class="render-copy"><span class="render-kicker">READY TO RENDER</span><h2>映像を書き出す</h2><p id="status-message" aria-live="polite">素材を追加してください</p></div>
+        <button class="render-button" id="render-button" type="submit"><span class="button-play">▶</span><span>MP4変換を開始</span><span class="button-arrow">→</span></button>
+        <div class="progress-track"><div id="progress-bar"></div></div>
+        <div class="render-footer"><span id="progress-label">待機中</span><span>処理はこの端末内で完結</span></div>
+        <div id="download-list" class="download-list"></div>
+      </section>
+    </form>
+    <footer><span>MIDI TO MP4 STUDIO</span><span>SpessaSynth · WebCodecs · Mediabunny</span></footer>
+  </main>
+</body>
+</html>

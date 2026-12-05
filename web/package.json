@@ -1,0 +1,20 @@
+{
+  "name": "midi-to-mp4-pages",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "node scripts/copy-worklet.mjs && vite build",
+    "preview": "vite preview --host 127.0.0.1"
+  },
+  "dependencies": {
+    "@tonejs/midi": "^2.0.28",
+    "mediabunny": "^1.66.5",
+    "spessasynth_core": "^4.4.12",
+    "spessasynth_lib": "^4.4.12"
+  },
+  "devDependencies": {
+    "vite": "^6.4.1"
+  }
+}
