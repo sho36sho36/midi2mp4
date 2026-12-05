@@ -7,7 +7,6 @@ import {
   Mp4OutputFormat,
   Output,
   Quality,
-  getFirstEncodableAudioCodec,
   getFirstEncodableVideoCodec,
 } from "mediabunny";
 
@@ -263,6 +262,37 @@ function drawFrame(ctx, state, frame, time) {
   drawTitle(ctx, settings, time, width, height, scale);
 }
 
+async function findAudioCodec(supportedCodecs, sampleRate) {
+  const candidates = [
+    {
+      codec: "aac",
+      config: { codec: "mp4a.40.2", sampleRate, numberOfChannels: 2, bitrate: 192_000 },
+    },
+    {
+      codec: "opus",
+      config: { codec: "opus", sampleRate: 48_000, numberOfChannels: 2, bitrate: 192_000 },
+    },
+  ];
+
+  for (const candidate of candidates) {
+    if (!supportedCodecs.includes(candidate.codec)) continue;
+    try {
+      const result = await AudioEncoder.isConfigSupported(candidate.config);
+      if (!result.supported) continue;
+      const encoder = new AudioEncoder({
+        output: () => {},
+        error: () => {},
+      });
+      encoder.configure(result.config);
+      encoder.close();
+      return candidate.codec;
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
 async function synthesize(midi, file, soundfontBuffer, sampleRate, duration) {
   const midiBytes = midi.toArray();
   const midiBuffer = midiBytes.buffer.slice(midiBytes.byteOffset, midiBytes.byteOffset + midiBytes.byteLength);
@@ -301,9 +331,14 @@ export async function renderMidiVideo({ file, midi, soundfontBuffer, settings, b
   const audioBuffer = await synthesize(midi, file, soundfontBuffer, sampleRate, duration);
   const outputFormat = new Mp4OutputFormat();
   const videoCodec = await getFirstEncodableVideoCodec(outputFormat.getSupportedVideoCodecs(), { width, height });
-  const audioCodec = await getFirstEncodableAudioCodec(outputFormat.getSupportedAudioCodecs());
-  if (!videoCodec || !audioCodec) {
-    throw new Error("このブラウザーはMP4（H.264 / AAC）エンコードに対応していません。ChromeまたはEdgeをお試しください。");
+  let audioCodec = null;
+  try {
+    audioCodec = await findAudioCodec(outputFormat.getSupportedAudioCodecs(), sampleRate);
+  } catch {
+    audioCodec = null;
+  }
+  if (!videoCodec) {
+    throw new Error("このブラウザーはMP4動画エンコードに対応していません。ChromeまたはEdgeをお試しください。");
   }
 
   const canvas = document.createElement("canvas");
@@ -314,12 +349,21 @@ export async function renderMidiVideo({ file, midi, soundfontBuffer, settings, b
   const output = new Output({ format: outputFormat, target: new BufferTarget() });
   const quality = new Quality(settings.quality);
   const videoSource = new CanvasSource(canvas, { codec: videoCodec, quality });
-  const audioSource = new AudioBufferSource({ codec: audioCodec, quality });
   output.addVideoTrack(videoSource, { frameRate: fps });
-  output.addAudioTrack(audioSource);
+  let audioSource = null;
+  if (audioCodec) {
+    audioSource = new AudioBufferSource({ codec: audioCodec, quality });
+    output.addAudioTrack(audioSource);
+  }
   output.setMetadataTags({ title: settings.title.trim() || file.name.replace(/\.midi?$/i, ""), artist: settings.credit.trim() });
   await output.start();
-  await audioSource.add(audioBuffer);
+  if (audioSource) {
+    try {
+      await audioSource.add(audioBuffer);
+    } catch (error) {
+      throw new Error(`音声エンコードを開始できませんでした: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
 
   const scale = height / 540;
   const keyboardHeight = Math.round(85 * scale);
