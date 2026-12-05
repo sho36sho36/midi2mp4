@@ -265,12 +265,12 @@ function drawFrame(ctx, state, frame, time) {
 async function findAudioCodec(supportedCodecs, sampleRate) {
   const candidates = [
     {
-      codec: "aac",
-      config: { codec: "mp4a.40.2", sampleRate, numberOfChannels: 2, bitrate: 192_000 },
-    },
-    {
       codec: "opus",
       config: { codec: "opus", sampleRate: 48_000, numberOfChannels: 2, bitrate: 192_000 },
+    },
+    {
+      codec: "aac",
+      config: { codec: "mp4a.40.2", sampleRate, numberOfChannels: 2, bitrate: 192_000 },
     },
   ];
 
