@@ -279,12 +279,27 @@ async function findAudioCodec(supportedCodecs, sampleRate) {
     try {
       const result = await AudioEncoder.isConfigSupported(candidate.config);
       if (!result.supported) continue;
+      let encodeError = null;
       const encoder = new AudioEncoder({
         output: () => {},
-        error: () => {},
+        error: (error) => { encodeError = error; },
       });
       encoder.configure(result.config);
+      const frames = candidate.codec === "opus" ? 192 : 441;
+      const data = new Float32Array(frames * 2);
+      const audioData = new AudioData({
+        format: "f32",
+        sampleRate: result.config.sampleRate,
+        numberOfFrames: frames,
+        numberOfChannels: 2,
+        timestamp: 0,
+        data,
+      });
+      encoder.encode(audioData);
+      await encoder.flush();
+      audioData.close();
       encoder.close();
+      if (encodeError) continue;
       return candidate.codec;
     } catch {
       continue;
