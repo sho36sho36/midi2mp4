@@ -309,7 +309,7 @@ export async function renderMidiVideo({ file, midi, soundfontBuffer, settings, b
     high,
     keyboardTop,
     scale,
-    wave: settings.spectrum ? buildWaveLevels(audioBuffer, fps, frameCount) : null,
+    wave: null,
     duration,
     midi,
     left: 0,
