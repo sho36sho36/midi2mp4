@@ -375,8 +375,8 @@ export async function renderMidiVideo({ file, midi, soundfontBuffer, settings, b
   if (audioSource) {
     try {
       await audioSource.add(audioBuffer);
-    } catch (error) {
-      throw new Error(`音声エンコードを開始できませんでした: ${error instanceof Error ? error.message : String(error)}`);
+    } catch {
+      audioCodec = null;
     }
   }
 
