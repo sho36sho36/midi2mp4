@@ -1,4 +1,7 @@
+import { BasicMIDI } from "spessasynth_core";
+import { WorkletSynthesizer } from "spessasynth_lib";
 import {
+  AudioBufferSource,
   BufferTarget,
   CanvasSource,
   Mp4OutputFormat,
@@ -259,6 +262,28 @@ function drawFrame(ctx, state, frame, time) {
   drawTitle(ctx, settings, time, width, height, scale);
 }
 
+async function synthesize(midi, file, soundfontBuffer, sampleRate, duration) {
+  const midiBytes = midi.toArray();
+  const midiBuffer = midiBytes.buffer.slice(midiBytes.byteOffset, midiBytes.byteOffset + midiBytes.byteLength);
+  const basicMidi = BasicMIDI.fromArrayBuffer(midiBuffer, file.name);
+  const context = new OfflineAudioContext(2, Math.ceil(sampleRate * duration), sampleRate);
+  const workletUrl = new URL(`${import.meta.env.BASE_URL}spessasynth_processor.min.js`, window.location.href);
+  await context.audioWorklet.addModule(workletUrl);
+  const synth = new WorkletSynthesizer(context, { eventsEnabled: false });
+  try {
+    synth.connect(context.destination);
+    await synth.startOfflineRender({
+      soundBankList: [{ bankOffset: 0, soundBankBuffer: soundfontBuffer.slice(0) }],
+      midiSequence: basicMidi,
+      loopCount: 0,
+    });
+    await synth.isReady;
+    return await context.startRendering();
+  } finally {
+    synth.destroy();
+  }
+}
+
 export async function renderMidiVideo({ file, midi, soundfontBuffer, settings, backgroundBitmap, onProgress }) {
   transposeMidi(midi, Number(settings.transpose));
   const notes = getNotes(midi);
@@ -271,12 +296,11 @@ export async function renderMidiVideo({ file, midi, soundfontBuffer, settings, b
   const frameCount = Math.ceil(duration * fps);
   const sampleRate = 44100;
 
-  onProgress({ stage: "映像を準備しています…", progress: 0.02 });
+  onProgress({ stage: "SoundFontで音声を合成しています…", progress: 0.02 });
+  const audioBuffer = await synthesize(midi, file, soundfontBuffer, sampleRate, duration);
   const outputFormat = new Mp4OutputFormat();
   const videoCodec = await getFirstEncodableVideoCodec(outputFormat.getSupportedVideoCodecs(), { width, height });
-  // WebCodecs audio encoding is disabled by product policy in some browsers.
-  // Skip the audio track there instead of failing the whole MP4 export.
-  const audioCodec = null;
+  const audioCodec = outputFormat.getSupportedAudioCodecs().includes("pcm-s16") ? "pcm-s16" : null;
   if (!videoCodec) {
     throw new Error("このブラウザーはMP4動画エンコードに対応していません。ChromeまたはEdgeをお試しください。");
   }
@@ -290,9 +314,13 @@ export async function renderMidiVideo({ file, midi, soundfontBuffer, settings, b
   const quality = new Quality(settings.quality);
   const videoSource = new CanvasSource(canvas, { codec: videoCodec, quality });
   output.addVideoTrack(videoSource, { frameRate: fps });
-  const audioSource = null;
+  const audioSource = audioCodec
+    ? new AudioBufferSource({ codec: audioCodec, quality })
+    : null;
+  if (audioSource) output.addAudioTrack(audioSource);
   output.setMetadataTags({ title: settings.title.trim() || file.name.replace(/\.midi?$/i, ""), artist: settings.credit.trim() });
   await output.start();
+  if (audioSource) await audioSource.add(audioBuffer);
 
   const scale = height / 540;
   const keyboardHeight = Math.round(85 * scale);
@@ -309,7 +337,7 @@ export async function renderMidiVideo({ file, midi, soundfontBuffer, settings, b
     high,
     keyboardTop,
     scale,
-    wave: null,
+    wave: settings.spectrum ? buildWaveLevels(audioBuffer, fps, frameCount) : null,
     duration,
     midi,
     left: 0,
