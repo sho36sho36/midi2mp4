@@ -76,18 +76,30 @@ function buildWaveLevels(audio, fps, frameCount, bars = 24) {
   const left = audio.getChannelData(0);
   const right = audio.numberOfChannels > 1 ? audio.getChannelData(1) : left;
   const samplesPerFrame = audio.sampleRate / fps;
+  let peak = 0;
+
   for (let frame = 0; frame < frameCount; frame++) {
     const frameStart = Math.floor(frame * samplesPerFrame);
     for (let bar = 0; bar < bars; bar++) {
       const start = frameStart + Math.floor(bar * samplesPerFrame / bars);
       const end = Math.min(left.length, frameStart + Math.floor((bar + 1) * samplesPerFrame / bars));
       let sum = 0;
+      let barPeak = 0;
       for (let sample = start; sample < end; sample++) {
         const mono = (left[sample] + right[sample]) * 0.5;
         sum += mono * mono;
+        barPeak = Math.max(barPeak, Math.abs(mono));
       }
-      levels[frame * bars + bar] = Math.min(1, Math.sqrt(sum / Math.max(1, end - start)) * 5.2);
+      const rms = Math.sqrt(sum / Math.max(1, end - start));
+      const level = rms * 0.7 + barPeak * 0.3;
+      levels[frame * bars + bar] = level;
+      peak = Math.max(peak, level);
     }
+  }
+
+  const scale = peak > 0 ? 1 / peak : 1;
+  for (let index = 0; index < levels.length; index++) {
+    levels[index] = Math.min(1, levels[index] * scale);
   }
   return { levels, bars };
 }
